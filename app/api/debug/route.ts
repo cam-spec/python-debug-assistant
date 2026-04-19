@@ -116,7 +116,6 @@ const BUILT_INS = [
   "set",
   "tuple",
 ];
-const BUILT_IN_SET = new Set(BUILT_INS);
 
 const OPEN_TO_CLOSE: Record<string, string> = {
   "(": ")",
@@ -403,74 +402,6 @@ function tryFixIndentOneLevel(code: string, errorLine1: number): string | null {
   return lines.join("\n");
 }
 
-/** `name = ...` / `a, b = ...` LHS names (after trim); skips obvious non-assignments. */
-function extractAssignmentVariableNames(trimmedLine: string): string[] {
-  const m = trimmedLine.match(
-    /^\s*((?:[a-zA-Z_]\w*\s*,\s*)*[a-zA-Z_]\w*)\s*=(?!=)/
-  );
-  if (!m?.[1]) return [];
-  const lhs = m[1].trim();
-  if (
-    /^(?:return|import|from|def|class|for|if|elif|else|while|with|try|except|raise|assert|del|global|nonlocal)\b/.test(
-      lhs
-    )
-  ) {
-    return [];
-  }
-  const names: string[] = [];
-  for (const part of lhs.split(",")) {
-    const seg = part.trim();
-    const id = seg.match(/^([a-zA-Z_]\w*)/);
-    if (id?.[1]) names.push(id[1]);
-  }
-  return names;
-}
-
-/**
- * Names from prior lines: `def name` / `async def name`, and simple `target = value` assignments.
- */
-function collectNameScopeBeforeLine(
-  lines: string[],
-  endExclusive: number
-): { definedFunctions: Set<string>; definedVariables: Set<string> } {
-  const definedFunctions = new Set<string>();
-  const definedVariables = new Set<string>();
-
-  for (let i = 0; i < endExclusive; i++) {
-    const line = lines[i].trim();
-    if (!line || line.startsWith("#")) continue;
-
-    const asyncDef = line.match(/^async\s+def\s+(\w+)\b/);
-    if (asyncDef?.[1]) {
-      definedFunctions.add(asyncDef[1]);
-      continue;
-    }
-    const defLine = line.match(/^def\s+(\w+)\b/);
-    if (defLine?.[1]) {
-      definedFunctions.add(defLine[1]);
-      continue;
-    }
-
-    for (const v of extractAssignmentVariableNames(line)) {
-      definedVariables.add(v);
-    }
-  }
-
-  return { definedFunctions, definedVariables };
-}
-
-function isNameOkForNameError(
-  name: string,
-  definedFunctions: Set<string>,
-  definedVariables: Set<string>
-): boolean {
-  if (PYTHON_KEYWORDS.has(name)) return true;
-  if (BUILT_IN_SET.has(name)) return true;
-  if (definedFunctions.has(name)) return true;
-  if (definedVariables.has(name)) return true;
-  return false;
-}
-
 /** `len()` with no arguments, or `len(a, b)`-style multiple arguments (heuristic). */
 function findLenTypeError(code: string): { line: number; message: string } | null {
   const lines = code.split(/\r?\n/);
@@ -497,28 +428,63 @@ function findLenTypeError(code: string): { line: number; message: string } | nul
 
 function findLikelyNameError(code: string): { line: number; name: string } | null {
   const lines = code.split(/\r?\n/);
+
+  const definedFunctions = new Set<string>();
+  const definedVariables = new Set<string>();
+
+  const defCollectRe = /^def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/;
+  const asyncDefCollectRe =
+    /^async\s+def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/;
+  const assignCollectRe = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*=(?!=)/;
+
+  // PASS 1 — collect definitions from the whole snippet
+  for (const raw of lines) {
+    const line = raw.replace(/^\uFEFF/, "").trim();
+    if (!line || line.startsWith("#")) continue;
+
+    const asyncM = line.match(asyncDefCollectRe);
+    if (asyncM?.[1]) {
+      definedFunctions.add(asyncM[1]);
+      continue;
+    }
+    const defM = line.match(defCollectRe);
+    if (defM?.[1]) {
+      definedFunctions.add(defM[1]);
+      continue;
+    }
+    const assignM = line.match(assignCollectRe);
+    if (assignM?.[1]) definedVariables.add(assignM[1]);
+  }
+
+  console.log("Functions:", definedFunctions);
+
+  const nameOk = (name: string): boolean => {
+    if (PYTHON_KEYWORDS.has(name)) return true;
+    if (BUILT_INS.includes(name)) return true;
+    if (definedFunctions.has(name)) return true;
+    if (definedVariables.has(name)) return true;
+    return false;
+  };
+
+  const callRe = /\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g;
+  const printVarRe = /print\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)/;
+
+  // PASS 2 — validate usages (function calls and simple print(var) variable use)
   for (let i = 0; i < lines.length; i++) {
     const line = stripTrailingComment(lines[i]);
-    const { definedFunctions, definedVariables } = collectNameScopeBeforeLine(
-      lines,
-      i
-    );
 
-    const printM = line.match(/print\s*\(\s*([a-zA-Z_]\w*)\s*\)/);
+    for (const m of line.matchAll(callRe)) {
+      const name = m[1];
+      if (!nameOk(name)) return { line: i + 1, name };
+    }
+
+    const printM = line.match(printVarRe);
     if (printM) {
       const name = printM[1];
-      if (!isNameOkForNameError(name, definedFunctions, definedVariables)) {
-        return { line: i + 1, name };
-      }
-    }
-
-    const callIter = line.matchAll(/\b([a-zA-Z_]\w*)\s*\(/g);
-    for (const m of callIter) {
-      const name = m[1];
-      if (isNameOkForNameError(name, definedFunctions, definedVariables)) continue;
-      return { line: i + 1, name };
+      if (!nameOk(name)) return { line: i + 1, name };
     }
   }
+
   return null;
 }
 
