@@ -2,7 +2,7 @@
 
 A **static-analysis** tool that detects common Python issues in pasted snippets and returns **structured debugging guidance**. The backend does **not** run your code in a Python interpreter—analysis is implemented in TypeScript on the API route, which suits serverless deployment (for example Vercel).
 
-**Live demo:** [Add your Vercel link here]
+**Live demo:** [https://python-debug-assistant.vercel.app/]
 
 ---
 
