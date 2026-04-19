@@ -1,119 +1,77 @@
 # Python Debug Assistant
 
-A web-based tool that validates and debugs Python code using a real execution backend. It detects syntax and runtime errors, extracts structured error details, and provides fix suggestions with confidence-aware guidance.
+A **static-analysis** tool that detects common Python issues in pasted snippets and returns **structured debugging guidance**. The backend does **not** run your code in a Python interpreter—analysis is implemented in TypeScript on the API route, which suits serverless deployment (for example Vercel).
 
-Live Demo: [Add your Vercel link here]
+**Live demo:** [Add your Vercel link here]
 
 ---
 
 ## Overview
 
-The Python Debug Assistant allows users to paste Python code and receive:
+Python Debug Assistant is aimed at learners and developers who want fast feedback on likely problems **before or alongside** running code locally. You paste source into a Next.js client; `POST /api/debug` applies lightweight rules and responds with error categories, line hints, human-readable explanations, and suggested fixes when a safe rewrite can be inferred.
 
-* Real validation using a Python interpreter (not simulated)
-* Structured error detection (Syntax, Indentation, Name, Type, Runtime)
-* Clear explanations of what went wrong
-* Suggested fixes with confidence indicators
-* Separation between fix advice and validated fixed code
-
-This ensures users can trust the output rather than relying on guess-based suggestions.
+The UI and API are explicit about **static analysis**: there is no remote interpreter, and inputs that match **restricted patterns** (such as certain imports or calls tied to the file system or subprocesses) receive a clear rejection instead of analysis.
 
 ---
 
 ## Features
 
-* Real Python execution via backend API
-* Detects:
-
-  * Syntax Errors
-  * Indentation Errors
-  * Name Errors
-  * Type Errors
-  * Infinite loops (timeout protection)
-* Line-level error detection
-* Fix suggestions with confidence levels
-* Simple and Technical explanation modes
-* Warning system for uncertain fixes
-* Quick test buttons for common error scenarios
-* Fully deployed web application
-
----
-
-## How It Works
-
-1. User inputs Python code in the frontend (Next.js)
-2. Code is sent to a backend API
-3. Backend runs the code safely in a controlled Python process
-4. Errors are captured and parsed into structured output
-5. The UI displays:
-
-   * Error type
-   * Line number
-   * Explanation
-   * Suggested fix or advice
-   * Confidence level
+- **Server-side static checks** — Heuristic detection of issues such as unbalanced `()` / `[]` / `{}`, missing `:` on headers (`if`, `for`, `def`, etc.), indentation problems, simple undefined-name patterns, and basic call-arity hints (e.g. `len()` misuse)
+- **Structured responses** — JSON including `isValid`, `errorType`, `line`, `message`, `simpleExplanation`, `technicalExplanation`, `fixAdvice`, optional `fixedCode`, and metadata such as `validator` (`static-analysis`) / `validationMode` (`code`)
+- **Product UX** — Simple vs. technical result views, diagnostics JSON, quick sample snippets, copy flows for suggested fixes
+- **Safety and limits** — Caps on snippet length and line count; substring blocking for high-risk constructs; per-IP rate limiting
+- **Modern stack** — Next.js App Router, React, Tailwind CSS
 
 ---
 
 ## Tech Stack
 
-Frontend:
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | Next.js (App Router), React, Tailwind CSS |
+| **Backend** | Next.js Route Handlers (`app/api/debug/route.ts`), TypeScript-only analysis |
+| **Deployment** | Vercel or any Node.js-compatible host |
 
-* Next.js
-* React
-* Tailwind CSS
-
-Backend:
-
-* Python (subprocess execution)
-* API route handling (Node.js / Next.js API)
-
-Deployment:
-
-* Vercel
+No system or container **Python runtime** is required on the server for the analysis described here.
 
 ---
 
-## Example Errors Detected
+## Limitations
 
-* SyntaxError (missing brackets)
-* IndentationError (incorrect spacing)
-* NameError (undefined variables)
-* TypeError (incorrect arguments)
-* TimeoutError (infinite loops)
-
----
-
-## Current Limitations
-
-* Does not yet support full traceback visualization
-* Fix suggestions are rule-based (AI enhancement planned)
-* Limited handling of complex multi-file scripts
+- **Not a substitute for CPython** — Rules are approximate; dynamic behavior, imports, and edge cases may be missed or over-reported
+- **Single snippet** — Not a project-wide or multi-file analyzer
+- **Error-type naming** — Labels such as `SyntaxError` or `NameError` are **pedagogical**; definitive behavior still requires running code in your own environment
+- **Conservative blocks** — Safety substrings can exclude some valid educational code
+- **UI scope** — Some tabs (e.g. traceback-only input) may be disabled or future work depending on version
 
 ---
 
 ## Future Improvements
 
-* AI-powered explanations and smarter fixes
-* Full traceback mode
-* Code history or session tracking
-* Multi-language support (JavaScript, Java)
-* Authentication and saved sessions
+- Richer parsing (e.g. AST or WASM-based tooling) under the same no-execution constraints
+- Optional AI-assisted explanations with clear boundaries and disclosures
+- First-class workflows for pasted tracebacks or interpreter output
+- Accounts, saved snippets, or sharing, if the product evolves beyond a portfolio demo
+- Additional languages or notebook-style experiences
 
 ---
 
-## Local Setup
+## Local development
 
+```bash
 git clone https://github.com/YOUR_USERNAME/YOUR_REPO
 cd YOUR_REPO
 npm install
 npm run dev
+```
+
+Open the URL printed in the terminal (typically `http://localhost:3000`).
 
 ---
 
-## Why This Project Matters
+## Why this project
 
-Most beginner debugging tools rely on static analysis or AI guesses. This project ensures real correctness by executing code and validating errors directly, making it more reliable and practical for learning and development.
+Demonstrates **full-stack TypeScript**, **structured API design**, **security-aware defaults** (no arbitrary code execution on shared infrastructure), and **clear technical communication**—a practical combination for GitHub reviewers and recruiters.
 
 ---
 

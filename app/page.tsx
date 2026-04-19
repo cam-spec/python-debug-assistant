@@ -45,6 +45,8 @@ type ApiDebugResponse = {
   simpleExplanation?: string | null;
   technicalExplanation?: string | null;
   result?: string;
+  /** Backend pipeline id, e.g. `static-analysis`. */
+  validator?: string | null;
 };
 
 type ValidationPayload = {
@@ -62,6 +64,8 @@ type ValidationPayload = {
   isFixed?: boolean;
   simpleExplanation?: string | null;
   technicalExplanation?: string | null;
+  /** Backend pipeline id, e.g. `static-analysis`. */
+  validator?: string | null;
 };
 
 type ViewMode = "simple" | "technical";
@@ -82,6 +86,8 @@ type FetchErrorKind =
   | "timeout"
   | "server"
   | "network"
+  | "restricted"
+  | "input_policy"
   | "generic";
 
 const FETCH_ERROR_COPY: Record<
@@ -116,6 +122,20 @@ const FETCH_ERROR_COPY: Record<
     titleColor: "text-zinc-200",
     textColor: "text-zinc-300",
   },
+  restricted: {
+    title: "Restricted operations",
+    border: "border-violet-900/50",
+    bg: "bg-violet-950/20",
+    titleColor: "text-violet-200/95",
+    textColor: "text-violet-100/90",
+  },
+  input_policy: {
+    title: "Input too large",
+    border: "border-amber-900/55",
+    bg: "bg-amber-950/20",
+    titleColor: "text-amber-200/95",
+    textColor: "text-amber-100/88",
+  },
   generic: {
     title: "Request failed",
     border: "border-red-900/45",
@@ -124,6 +144,25 @@ const FETCH_ERROR_COPY: Record<
     textColor: "text-red-100/85",
   },
 };
+
+/** Map known `/api/debug` 400 messages to clearer result panels. */
+function fetchErrorKindForBadRequest(errText: string | null): FetchErrorKind {
+  if (!errText) return "generic";
+  const t = errText.trim();
+  if (
+    t.includes("restricted operations") &&
+    (t.includes("cannot be executed") || t.includes("cannot be analyzed"))
+  ) {
+    return "restricted";
+  }
+  if (
+    t.includes("under 5000 characters") ||
+    t.includes("under 150 lines")
+  ) {
+    return "input_policy";
+  }
+  return "generic";
+}
 
 const DEFAULT_RATE_LIMIT_MESSAGE =
   "You're sending requests too quickly. Please wait a minute, then try again.";
@@ -247,6 +286,7 @@ function buildDiagnosticsJson(validation: ValidationPayload): string {
     {
       isValid: validation.isValid,
       isFixed: validation.isFixed,
+      validator: validation.validator ?? null,
       errorType: validation.errorType ?? null,
       line: validation.line ?? null,
       message: validation.message,
@@ -299,6 +339,8 @@ function parseDebugPayload(data: ApiDebugResponse): ValidationPayload {
       typeof data.technicalExplanation === "string"
         ? data.technicalExplanation
         : null,
+    validator:
+      typeof data.validator === "string" ? data.validator : null,
   };
 }
 
@@ -428,6 +470,13 @@ export default function Home() {
           setFetchError(errText ?? DEFAULT_SERVER_MESSAGE);
           return;
         }
+        if (res.status === 400) {
+          setFetchErrorKind(fetchErrorKindForBadRequest(errText));
+          setFetchError(
+            errText ?? "The request could not be completed. Please try again."
+          );
+          return;
+        }
         setFetchErrorKind("generic");
         setFetchError(
           errText ?? "The request could not be completed. Please try again."
@@ -449,6 +498,8 @@ export default function Home() {
           fixAdvice: null,
           fixConfidence: normalizeConfidence(data.fixConfidence) ?? "high",
           warning: null,
+          validator:
+            typeof data.validator === "string" ? data.validator : null,
         });
         return;
       }
@@ -509,9 +560,9 @@ export default function Home() {
             Python Debug Assistant
           </h1>
           <p className="text-zinc-400 text-base sm:text-lg leading-relaxed max-w-3xl">
-            Paste Python code to validate and debug. The backend runs your
-            snippet in a real Python process and returns structured errors—so you
-            can trust what you see in the workspace below.
+            Paste Python below to analyze Python code for common syntax and
+            runtime-related issues—structured feedback appears in the workspace.
+            This tool performs static analysis and may not execute code.
           </p>
         </header>
 
@@ -581,14 +632,20 @@ export default function Home() {
             })}
           </div>
 
-          <p className="mb-3 max-w-3xl text-sm leading-relaxed text-zinc-500 border-l-2 border-zinc-700 pl-3">
-            Best results: paste a complete, runnable Python snippet—fragments or single lines
-            may miss context the checker needs.
-          </p>
+          <div className="mb-3 max-w-3xl space-y-2">
+            <p className="text-sm leading-relaxed text-zinc-500 border-l-2 border-zinc-700 pl-3">
+              Best results: use a complete Python snippet under 150 lines and under
+              5000 characters.
+            </p>
+            <p className="text-sm leading-relaxed text-zinc-500 border-l-2 border-zinc-700 pl-3">
+              Restricted operations such as file access, system commands, and
+              subprocess usage are blocked.
+            </p>
+          </div>
 
           <textarea
             className="w-full min-h-[18rem] sm:min-h-[20rem] p-5 sm:p-6 rounded-xl bg-zinc-950 border border-zinc-800 text-sm sm:text-[15px] text-zinc-100 font-mono leading-[1.65] outline-none resize-y shadow-inner shadow-black/20 focus:border-zinc-600 focus:ring-2 focus:ring-zinc-700/80"
-            placeholder="Paste Python source here. It will be executed locally for validation (syntax and runtime errors)."
+            placeholder="Paste Python source here for static analysis (your code is not executed)."
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={loading}
@@ -600,7 +657,7 @@ export default function Home() {
             disabled={loading}
             className="mt-6 w-full sm:w-auto px-10 py-3.5 rounded-lg bg-white text-black text-base font-semibold hover:bg-zinc-200 transition disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Running validation..." : "Run validation"}
+            {loading ? "Analyzing…" : "Run analysis"}
           </button>
         </section>
 
@@ -624,14 +681,20 @@ export default function Home() {
                   aria-hidden
                 />
                 {validation.isValid
-                  ? "Validated by Python"
-                  : "Python error detected"}
+                  ? "Static check passed"
+                  : "Issue detected"}
               </span>
+              {validation.validator === "static-analysis" && (
+                <span className="inline-flex items-center rounded-lg border border-sky-800/80 bg-sky-950/40 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-sky-200/95">
+                  Analyzed in static mode
+                </span>
+              )}
               {validation.fixConfidence && (
                 <FixConfidenceBadge level={validation.fixConfidence} />
               )}
               <span className="text-sm text-zinc-500 max-w-xl leading-relaxed">
-                Last run uses your local Python interpreter via the API route.
+                Feedback is from static analysis only—not a live Python
+                interpreter.
               </span>
             </div>
           )}
@@ -692,7 +755,7 @@ export default function Home() {
           <div className="space-y-10 lg:space-y-12">
             {!hasResponse && !loading && (
               <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 px-6 py-14 text-center text-base text-zinc-400">
-                Run validation to populate this workspace.
+                Run analysis to populate this workspace.
               </div>
             )}
 
@@ -703,10 +766,10 @@ export default function Home() {
                 aria-live="polite"
               >
                 <p className="text-lg font-medium text-zinc-100 mb-3">
-                  Running Python validation...
+                  Analyzing…
                 </p>
                 <p className="text-[15px] sm:text-base text-zinc-500 leading-relaxed">
-                  Checking code, parsing errors, and preparing result...
+                  Running static checks on your snippet (no execution).
                 </p>
               </div>
             )}
