@@ -8,17 +8,22 @@ const ERROR_INPUT_TOO_MANY_CHARS =
 const ERROR_INPUT_TOO_MANY_LINES =
   "Input is too large. Please keep code snippets under 150 lines.";
 const ERROR_RESTRICTED_CODE =
-  "This code uses restricted operations and cannot be analyzed in this environment.";
+  "This code contains restricted operations and cannot be analyzed safely.";
 
 const SUCCESS_MESSAGE =
   "No obvious issues detected. Your code looks valid for basic static checks.";
 
-/** Substring checks (no execution; blocks risky patterns in pasted code). */
+/**
+ * Substring scan only (fast). Matched before any static analysis runs.
+ * Order: highest-risk / user-requested entries first, then other risky imports & modules.
+ */
 const RESTRICTED_PATTERNS: readonly string[] = [
   "eval(",
   "exec(",
   "__import__(",
   "open(",
+  "subprocess",
+  "sys.exit",
   "import os",
   "from os",
   "import sys",
@@ -61,9 +66,24 @@ type AnalysisIssue = {
   line: number;
   message: string;
   explanation: string;
+  /** Why this often happens (beginner-oriented; may be short bullets). */
+  possibleCause: string;
   suggestedFix: string;
   fixedCode: string | null;
+  /**
+   * Optional beginner-friendly mini-snippet (e.g. assign + print, or stub def + call).
+   * Distinct from fixedCode (auto-fix); used for “Suggestion” in the UI.
+   */
+  suggestedSnippet: string | null;
 };
+
+/** Joins explanation + possible causes for the simple UI / API field. */
+function buildSimpleExplanation(explanation: string, possibleCause: string): string {
+  const e = explanation.trim();
+  const c = possibleCause.trim();
+  if (!c) return e;
+  return `${e}\n\nPossible causes:\n${c}`;
+}
 
 const PYTHON_KEYWORDS = new Set([
   "False",
@@ -163,6 +183,10 @@ function countLines(source: string): number {
   return source.split(/\r?\n/).length;
 }
 
+/**
+ * Security gate: linear scan over `code` for blocked substrings.
+ * Call only after basic input validation; must run before `analyzeCode`.
+ */
 function checkRestrictedPatterns(code: string):
   | { blocked: false }
   | { blocked: true; matchedPattern: string } {
@@ -426,7 +450,22 @@ function findLenTypeError(code: string): { line: number; message: string } | nul
   return null;
 }
 
-function findLikelyNameError(code: string): { line: number; name: string } | null {
+type NameErrorHint =
+  | { line: number; name: string; kind: "print_arg" }
+  | { line: number; name: string; kind: "callee" };
+
+/** Beginner-friendly example code for common name issues. */
+function buildNameErrorSuggestedSnippet(
+  name: string,
+  kind: "print_arg" | "callee"
+): string {
+  if (kind === "print_arg") {
+    return `${name} = "Cam"\nprint(${name})`;
+  }
+  return `def ${name}():\n    pass\n\n${name}()`;
+}
+
+function findLikelyNameError(code: string): NameErrorHint | null {
   const lines = code.split(/\r?\n/);
 
   const definedFunctions = new Set<string>();
@@ -456,8 +495,6 @@ function findLikelyNameError(code: string): { line: number; name: string } | nul
     if (assignM?.[1]) definedVariables.add(assignM[1]);
   }
 
-  console.log("Functions:", definedFunctions);
-
   const nameOk = (name: string): boolean => {
     if (PYTHON_KEYWORDS.has(name)) return true;
     if (BUILT_INS.includes(name)) return true;
@@ -469,19 +506,19 @@ function findLikelyNameError(code: string): { line: number; name: string } | nul
   const callRe = /\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g;
   const printVarRe = /print\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)/;
 
-  // PASS 2 — validate usages (function calls and simple print(var) variable use)
+  // PASS 2 — print(single_name) first (undefined variable), then call sites (undefined callee)
   for (let i = 0; i < lines.length; i++) {
     const line = stripTrailingComment(lines[i]);
-
-    for (const m of line.matchAll(callRe)) {
-      const name = m[1];
-      if (!nameOk(name)) return { line: i + 1, name };
-    }
 
     const printM = line.match(printVarRe);
     if (printM) {
       const name = printM[1];
-      if (!nameOk(name)) return { line: i + 1, name };
+      if (!nameOk(name)) return { line: i + 1, name, kind: "print_arg" };
+    }
+
+    for (const m of line.matchAll(callRe)) {
+      const name = m[1];
+      if (!nameOk(name)) return { line: i + 1, name, kind: "callee" };
     }
   }
 
@@ -496,10 +533,13 @@ function analyzeCode(code: string): AnalysisIssue | null {
       line: mix.line,
       message: "Inconsistent use of tabs and spaces for indentation.",
       explanation:
-        "This snippet uses both tab- and space-based indents across lines. Python expects one consistent indentation style throughout the file.",
+        "Python treats Tab and space differently for indentation. Mixing them in one file triggers an IndentationError when you run the code.",
+      possibleCause:
+        "- Copy-pasting from different websites or editors.\n- Starting with spaces, then pressing Tab (or the other way around) for the same block.",
       suggestedFix:
-        "Choose either spaces or tabs for indentation and convert the file so every indent level uses only that character.",
+        "Pick one style (spaces are common in tutorials) and re-indent the file so every level uses only that character.",
       fixedCode: null,
+      suggestedSnippet: null,
     };
   }
 
@@ -514,10 +554,13 @@ function analyzeCode(code: string): AnalysisIssue | null {
       line: br.line,
       message: br.message,
       explanation:
-        "Parentheses `()`, brackets `[]`, and braces `{}` must be balanced. Each closing character must match the nearest unmatched opening character of the same kind.",
+        "`()`, `[]`, and `{}` come in pairs. Each closing symbol must match the most recent opening symbol that is still “open,” like nesting dolls.",
+      possibleCause:
+        "- A missing `)`, `]`, or `}` at the end of an expression.\n- An extra closing symbol that does not match anything earlier on the line.",
       suggestedFix:
-        "Count opening and closing delimiters, add any missing closers at the end of the expression or line, and remove or relocate stray closing characters.",
+        "Walk through the line from left to right: add missing closers at the end, or delete/move a stray `)`, `]`, or `}`.",
       fixedCode: fixed,
+      suggestedSnippet: fixed?.trim() ?? null,
     };
   }
 
@@ -529,10 +572,13 @@ function analyzeCode(code: string): AnalysisIssue | null {
       line: missingColon.line,
       message: "Expected ':' at the end of this header line.",
       explanation:
-        "Compound statements such as `if`, `for`, `while`, `def`, `class`, `try`, and `except` must end with a colon before the suite.",
+        "Lines that start a block—`if`, `for`, `while`, `def`, `class`, `try`, `except`, and similar—must end with `:` before the indented body.",
+      possibleCause:
+        "- The `:` was forgotten (easy when learning).\n- The line was split or edited and the colon was lost.",
       suggestedFix:
-        "Add a colon (`:`) at the end of the header line, after the condition or signature.",
+        "Put `:` at the very end of the header line, after the condition or function signature.",
       fixedCode: fixed,
+      suggestedSnippet: fixed?.trim() ?? null,
     };
   }
 
@@ -544,10 +590,15 @@ function analyzeCode(code: string): AnalysisIssue | null {
       line: blockIndent.line,
       message: "Expected an indented block after this line.",
       explanation:
-        "The line after a header ending with `:` should be indented further than the header to form the block body.",
+        "After a line that ends with `:`, Python expects the next non-blank line to be indented more than that header. That indented part is the “body” of the block.",
+      possibleCause:
+        "- The body line starts at the same column as the `if`/`def`/etc.\n- The body is missing entirely.",
       suggestedFix:
-        "Indent the next line so it sits one level deeper than the line ending with `:`.",
+        "Indent the first line of the block (usually 4 spaces or one Tab) so it sits deeper than the line with `:`.",
       fixedCode: fixed,
+      suggestedSnippet:
+        fixed?.trim() ??
+        `if True:\n    print("indent this line with 4 spaces")`,
     };
   }
 
@@ -558,31 +609,36 @@ function analyzeCode(code: string): AnalysisIssue | null {
       line: lenErr.line,
       message: lenErr.message,
       explanation:
-        "The built-in `len` expects exactly one argument. Passing zero or more than one value typically raises TypeError at runtime.",
+        "`len` measures the length of one object (a string, list, tuple, etc.). It is not meant for several separate arguments.",
+      possibleCause:
+        "- `len()` was called with nothing inside the parentheses.\n- Two or more values were passed, e.g. `len(a, b)`.",
       suggestedFix:
-        "Call `len` with a single sequence or collection, for example `len(items)`.",
+        "Use exactly one argument: `len(my_list)` or `len(\"hello\")`.",
       fixedCode: null,
+      suggestedSnippet: null,
     };
   }
 
   const nameErr = findLikelyNameError(code);
   if (nameErr) {
     const n = nameErr.name;
+    const snippet = buildNameErrorSuggestedSnippet(n, nameErr.kind);
     return {
       errorType: "NameError",
       line: nameErr.line,
       message: `'${n}' is used but never defined.`,
       explanation:
-        `The name \`${n}\` appears in this snippet, but no matching assignment or \`def\` was found above it (static check only).`,
+        `Before you can use a variable name, Python needs to know what it is—usually from an assignment (\`${n} = ...\`) or a \`def\` that defines a function. This check did not find a definition for \`${n}\` earlier in your snippet.`,
+      possibleCause:
+        `- You never assigned \`${n}\` in this code.\n- The name might be misspelled.\n- A definition might appear later in the file; this tool only uses a simple top-to-bottom scan.`,
       suggestedFix: [
-        "Suggestion:",
-        `Define '${n}' before using it.`,
-        "",
-        "Example:",
-        `${n} = "Cam"`,
-        `print(${n})`,
+        "Possible fixes:",
+        "- Define it before use:",
+        `  ${n} = 'value'`,
+        "- Check for typos (did you mean 'username' or another name you already defined?)",
       ].join("\n"),
       fixedCode: null,
+      suggestedSnippet: snippet,
     };
   }
 
@@ -628,6 +684,7 @@ function buildSuccessResponse(): Record<string, unknown> {
     technicalExplanation:
       "Static analysis only: delimiter balance, header colons, indentation heuristics, arity hints (e.g. len), and simple name resolution. Code is not executed; results may differ from a full Python runtime.",
     suggestedFix: null,
+    suggestedSnippet: null,
     result: SUCCESS_MESSAGE,
   };
 }
@@ -641,6 +698,10 @@ function buildAnalysisErrorResponse(issue: AnalysisIssue): Record<string, unknow
   };
 
   const hasFc = !!issue.fixedCode?.trim();
+  const simpleExplanation = buildSimpleExplanation(
+    issue.explanation,
+    issue.possibleCause
+  );
   return {
     ...VALIDATION_META,
     isValid: false,
@@ -655,16 +716,26 @@ function buildAnalysisErrorResponse(issue: AnalysisIssue): Record<string, unknow
     fixWarning:
       "Heuristic static analysis only; verify in a full Python environment when possible.",
     warning: null,
-    simpleExplanation: issue.explanation,
+    simpleExplanation,
     technicalExplanation: [
       `error_type: ${issue.errorType}`,
       `line: ${issue.line}`,
-      `detail: ${issue.message}`,
+      `summary: ${issue.message}`,
+      "",
+      "explanation:",
+      issue.explanation,
+      "",
+      "possible_cause:",
+      issue.possibleCause,
       "",
       "suggested_fix:",
       issue.suggestedFix,
+      "",
+      "suggested_snippet:",
+      issue.suggestedSnippet ?? "",
     ].join("\n"),
     suggestedFix: issue.suggestedFix,
+    suggestedSnippet: issue.suggestedSnippet,
     result: buildLegacyResultText(false, parsed),
   };
 }
