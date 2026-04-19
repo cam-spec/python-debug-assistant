@@ -312,15 +312,17 @@ function FetchErrorPanel({
   const s = FETCH_ERROR_COPY[kind];
   return (
     <div
-      className={`rounded-xl border px-5 py-4 ${s.border} ${s.bg}`}
+      className={`rounded-xl border px-6 py-5 ${s.border} ${s.bg}`}
       role="alert"
     >
       <p
-        className={`text-[11px] font-semibold uppercase tracking-wider mb-2 ${s.titleColor}`}
+        className={`text-xs font-semibold uppercase tracking-widest mb-2.5 ${s.titleColor}`}
       >
         {s.title}
       </p>
-      <p className={`text-[13px] leading-relaxed whitespace-pre-wrap ${s.textColor}`}>
+      <p
+        className={`text-[15px] sm:text-base leading-relaxed whitespace-pre-wrap ${s.textColor}`}
+      >
         {message}
       </p>
     </div>
@@ -345,7 +347,7 @@ function FixConfidenceBadge({
   };
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${styles[level]}`}
+      className={`inline-flex items-center rounded-md border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide ${styles[level]}`}
     >
       {label[level]}
     </span>
@@ -500,50 +502,50 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen bg-black text-zinc-100 px-6 py-10 sm:py-14">
-      <div className="max-w-3xl mx-auto">
-        <header className="mb-10 border-b border-zinc-800/80 pb-8">
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white mb-3">
+    <main className="min-h-screen bg-black text-zinc-100 px-4 sm:px-8 lg:px-12 py-12 sm:py-16 lg:py-20">
+      <div className="max-w-6xl xl:max-w-7xl mx-auto w-full">
+        <header className="mb-12 lg:mb-14 border-b border-zinc-800/80 pb-10 lg:pb-12">
+          <h1 className="text-4xl sm:text-5xl lg:text-[2.75rem] font-semibold tracking-tight text-white mb-4 lg:mb-5">
             Python Debug Assistant
           </h1>
-          <p className="text-zinc-400 text-[15px] leading-relaxed max-w-2xl">
+          <p className="text-zinc-400 text-base sm:text-lg leading-relaxed max-w-3xl">
             Paste Python code to validate and debug. The backend runs your
             snippet in a real Python process and returns structured errors—so you
             can trust what you see in the workspace below.
           </p>
         </header>
 
-        <section className="mb-6" aria-labelledby="input-heading">
+        <section className="mb-8 lg:mb-10" aria-labelledby="input-heading">
           <h2 id="input-heading" className="sr-only">
             Input
           </h2>
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 mb-3">
+          <p className="text-sm font-semibold uppercase tracking-wider text-zinc-400 mb-4">
             Quick samples
           </p>
-          <div className="mb-6 flex flex-wrap gap-2">
+          <div className="mb-8 flex flex-wrap gap-2.5">
             {EXAMPLES.map(({ label, value }) => (
               <button
                 key={label}
                 type="button"
                 onClick={() => setInput(value)}
                 disabled={loading}
-                className="rounded-md border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-sm text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg border border-zinc-700 bg-zinc-900/80 px-4 py-2 text-sm sm:text-[15px] text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <span className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
               Input mode
             </span>
-            <span className="text-[11px] text-zinc-600">
+            <span className="text-xs sm:text-sm text-zinc-500">
               Traceback &amp; error-only modes ship later
             </span>
           </div>
           <div
-            className="mb-3 inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5"
+            className="mb-4 inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-1"
             role="tablist"
             aria-label="Input type"
           >
@@ -560,7 +562,7 @@ export default function Home() {
                   onClick={() => {
                     if (!tab.disabled) setInputMode(tab.id);
                   }}
-                  className={`relative rounded-md px-3 py-2 text-xs font-medium transition ${
+                  className={`relative rounded-md px-4 py-2.5 text-sm font-medium transition ${
                     tab.disabled
                       ? "cursor-not-allowed text-zinc-600 opacity-70"
                       : active
@@ -570,7 +572,7 @@ export default function Home() {
                 >
                   {tab.label}
                   {tab.disabled && (
-                    <span className="ml-1.5 text-[10px] font-normal text-zinc-600">
+                    <span className="ml-1.5 text-xs font-normal text-zinc-600">
                       soon
                     </span>
                   )}
@@ -579,8 +581,13 @@ export default function Home() {
             })}
           </div>
 
+          <p className="mb-3 max-w-3xl text-sm leading-relaxed text-zinc-500 border-l-2 border-zinc-700 pl-3">
+            Best results: paste a complete, runnable Python snippet—fragments or single lines
+            may miss context the checker needs.
+          </p>
+
           <textarea
-            className="w-full min-h-[14rem] p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[13px] text-zinc-100 font-mono leading-relaxed outline-none resize-y shadow-inner shadow-black/20 focus:border-zinc-600 focus:ring-1 focus:ring-zinc-700"
+            className="w-full min-h-[18rem] sm:min-h-[20rem] p-5 sm:p-6 rounded-xl bg-zinc-950 border border-zinc-800 text-sm sm:text-[15px] text-zinc-100 font-mono leading-[1.65] outline-none resize-y shadow-inner shadow-black/20 focus:border-zinc-600 focus:ring-2 focus:ring-zinc-700/80"
             placeholder="Paste Python source here. It will be executed locally for validation (syntax and runtime errors)."
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -591,20 +598,20 @@ export default function Home() {
           <button
             onClick={handleSubmit}
             disabled={loading}
-            className="mt-4 w-full sm:w-auto px-8 py-3 rounded-lg bg-white text-black text-sm font-semibold hover:bg-zinc-200 transition disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-6 w-full sm:w-auto px-10 py-3.5 rounded-lg bg-white text-black text-base font-semibold hover:bg-zinc-200 transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? "Running validation..." : "Run validation"}
           </button>
         </section>
 
         <section
-          className="mt-12 rounded-2xl border border-zinc-800 bg-zinc-950/40 p-6 sm:p-8"
+          className="mt-14 lg:mt-16 rounded-2xl border border-zinc-800 bg-zinc-950/40 p-8 sm:p-10 lg:p-12"
           aria-labelledby="result-heading"
         >
           {validationComplete && (
-            <div className="mb-8 flex flex-wrap items-center gap-3 border-b border-zinc-800/90 pb-6">
+            <div className="mb-10 flex flex-wrap items-center gap-3 sm:gap-4 border-b border-zinc-800/90 pb-8">
               <span
-                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold uppercase tracking-wide ${
+                className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wide ${
                   validation.isValid
                     ? "border-emerald-700/90 bg-emerald-950/60 text-emerald-300"
                     : "border-amber-800/90 bg-amber-950/50 text-amber-200"
@@ -623,7 +630,7 @@ export default function Home() {
               {validation.fixConfidence && (
                 <FixConfidenceBadge level={validation.fixConfidence} />
               )}
-              <span className="text-xs text-zinc-500">
+              <span className="text-sm text-zinc-500 max-w-xl leading-relaxed">
                 Last run uses your local Python interpreter via the API route.
               </span>
             </div>
@@ -633,34 +640,34 @@ export default function Home() {
             validation.warning?.trim() &&
             !fetchError && (
               <div
-                className="mb-6 rounded-xl border border-amber-900/50 bg-amber-950/20 px-4 py-3 text-[13px] text-amber-100/95 leading-relaxed"
+                className="mb-8 rounded-xl border border-amber-900/50 bg-amber-950/20 px-5 py-4 text-amber-100/95 leading-relaxed"
                 role="status"
               >
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-500/90 mb-1.5">
+                <p className="text-xs font-semibold uppercase tracking-widest text-amber-500/90 mb-2">
                   Warning
                 </p>
-                <p className="text-[13px] text-amber-100/90 whitespace-pre-wrap">
+                <p className="text-[15px] sm:text-base text-amber-100/90 whitespace-pre-wrap leading-relaxed">
                   {validation.warning.trim()}
                 </p>
               </div>
             )}
 
-          <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <h2
               id="result-heading"
-              className="text-lg font-semibold text-white tracking-tight"
+              className="text-2xl sm:text-3xl font-semibold text-white tracking-tight"
             >
               Result
             </h2>
             <div
-              className="inline-flex w-fit rounded-lg border border-zinc-800 bg-black/40 p-0.5"
+              className="inline-flex w-fit rounded-lg border border-zinc-800 bg-black/40 p-1"
               role="group"
               aria-label="Result detail level"
             >
               <button
                 type="button"
                 onClick={() => setViewMode("simple")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-md px-4 py-2 text-sm font-medium transition ${
                   viewMode === "simple"
                     ? "bg-zinc-800 text-white shadow-sm"
                     : "text-zinc-500 hover:text-zinc-300"
@@ -671,7 +678,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setViewMode("technical")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-md px-4 py-2 text-sm font-medium transition ${
                   viewMode === "technical"
                     ? "bg-zinc-800 text-white shadow-sm"
                     : "text-zinc-500 hover:text-zinc-300"
@@ -682,23 +689,23 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="space-y-8">
+          <div className="space-y-10 lg:space-y-12">
             {!hasResponse && !loading && (
-              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 px-5 py-10 text-center text-sm text-zinc-500">
+              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 px-6 py-14 text-center text-base text-zinc-400">
                 Run validation to populate this workspace.
               </div>
             )}
 
             {loading && (
               <div
-                className="rounded-xl border border-zinc-700/80 bg-zinc-900/45 px-6 py-8"
+                className="rounded-xl border border-zinc-700/80 bg-zinc-900/45 px-8 py-10"
                 role="status"
                 aria-live="polite"
               >
-                <p className="text-sm font-medium text-zinc-100 mb-2">
+                <p className="text-lg font-medium text-zinc-100 mb-3">
                   Running Python validation...
                 </p>
-                <p className="text-[13px] text-zinc-500 leading-relaxed">
+                <p className="text-[15px] sm:text-base text-zinc-500 leading-relaxed">
                   Checking code, parsing errors, and preparing result...
                 </p>
               </div>
@@ -709,24 +716,24 @@ export default function Home() {
             )}
 
             {validation && validation.isValid && (
-              <div className="space-y-6">
-                <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/25 px-5 py-5">
+              <div className="space-y-8">
+                <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/25 px-6 py-6 sm:px-8 sm:py-7">
                   {viewMode === "simple" ? (
-                    <p className="text-[13px] text-emerald-100/95 leading-relaxed">
+                    <p className="text-[15px] sm:text-base text-emerald-100/95 leading-relaxed">
                       {validation.simpleExplanation?.trim() ||
                         validation.message}
                     </p>
                   ) : (
-                    <div className="space-y-3">
-                      <p className="text-[13px] text-emerald-100/95 leading-relaxed">
+                    <div className="space-y-5">
+                      <p className="text-[15px] sm:text-base text-emerald-100/95 leading-relaxed">
                         {validation.message}
                       </p>
                       {validation.technicalExplanation?.trim() && (
                         <div>
-                          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+                          <h3 className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-400">
                             Technical
                           </h3>
-                          <p className="text-[12px] text-zinc-400 whitespace-pre-wrap leading-relaxed font-mono">
+                          <p className="text-sm sm:text-[15px] text-zinc-300 whitespace-pre-wrap leading-relaxed font-mono">
                             {validation.technicalExplanation}
                           </p>
                         </div>
@@ -736,10 +743,10 @@ export default function Home() {
                 </div>
                 {viewMode === "technical" && (
                   <div>
-                    <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+                    <h3 className="mb-4 text-xs font-semibold uppercase tracking-widest text-zinc-400">
                       Diagnostics
                     </h3>
-                    <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/50 p-4 text-[12px] leading-relaxed text-zinc-400 font-mono whitespace-pre-wrap">
+                    <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/50 p-5 sm:p-6 text-sm sm:text-[15px] leading-relaxed text-zinc-300 font-mono whitespace-pre-wrap">
                       {buildDiagnosticsJson(validation)}
                     </pre>
                   </div>
@@ -748,19 +755,19 @@ export default function Home() {
             )}
 
             {validation && !validation.isValid && (
-              <div className="space-y-8">
-                <div className="rounded-xl border border-zinc-800 bg-zinc-900/35 px-5 py-6">
-                  <h3 className="mb-5 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+              <div className="space-y-10">
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/35 px-6 py-7 sm:px-8 sm:py-8">
+                  <h3 className="mb-6 text-xs font-semibold uppercase tracking-widest text-zinc-400">
                     {viewMode === "simple" ? "What went wrong" : "Error details"}
                   </h3>
                   {viewMode === "simple" ? (
-                    <div className="space-y-4">
-                      <p className="text-[13px] leading-relaxed text-zinc-200">
+                    <div className="space-y-5">
+                      <p className="text-[15px] sm:text-base leading-relaxed text-zinc-100">
                         {validation.simpleExplanation?.trim() ||
                           validation.message}
                       </p>
                       {validation.errorType && (
-                        <p className="text-xs text-zinc-500">
+                        <p className="text-sm text-zinc-400">
                           <span className="text-zinc-600">Type:</span>{" "}
                           <span className="font-mono text-zinc-300">
                             {validation.errorType}
@@ -777,24 +784,24 @@ export default function Home() {
                         </p>
                       )}
                       {validation.line != null && failingLineContent != null && (
-                        <div className="rounded-lg border border-zinc-800/90 bg-black/40 px-3 py-2">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-600 mb-1">
+                        <div className="rounded-lg border border-zinc-800/90 bg-black/40 px-4 py-3">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
                             Failing line ({validation.line})
                           </p>
-                          <pre className="text-[12px] leading-relaxed text-zinc-200 font-mono whitespace-pre-wrap break-all">
+                          <pre className="text-sm sm:text-[15px] leading-relaxed text-zinc-100 font-mono whitespace-pre-wrap break-all">
                             {failingLineContent}
                           </pre>
                         </div>
                       )}
                       {validation.line != null && failingLineContent === null && (
-                        <p className="text-xs text-zinc-600">
+                        <p className="text-sm text-zinc-500">
                           Line {validation.line} is outside the current input
                           (input may have changed since this run).
                         </p>
                       )}
                       {fixSummaryLine(validation) && (
-                        <p className="text-xs text-zinc-500 border-t border-zinc-800/80 pt-4">
-                          <span className="font-medium text-zinc-400">
+                        <p className="text-sm text-zinc-400 border-t border-zinc-800/80 pt-5 leading-relaxed">
+                          <span className="font-semibold text-zinc-300">
                             Fix summary:
                           </span>{" "}
                           {fixSummaryLine(validation)}
@@ -803,36 +810,36 @@ export default function Home() {
                     </div>
                   ) : (
                     <>
-                      <dl className="grid gap-6">
+                      <dl className="grid gap-8">
                         {validation.errorType != null &&
                           validation.errorType !== "" && (
-                            <div className="space-y-1.5">
-                              <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                            <div className="space-y-2">
+                              <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                 Error type
                               </dt>
-                              <dd className="text-sm font-mono text-zinc-100">
+                              <dd className="text-base font-mono text-zinc-100">
                                 {validation.errorType}
                               </dd>
                             </div>
                           )}
                         {validation.line != null && (
-                          <div className="space-y-1.5">
-                            <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          <div className="space-y-2">
+                            <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                               Line number
                             </dt>
-                            <dd className="text-sm font-mono tabular-nums text-zinc-100">
+                            <dd className="text-base font-mono tabular-nums text-zinc-100">
                               {validation.line}
                             </dd>
                           </div>
                         )}
                         {validation.line != null &&
                           failingLineContent != null && (
-                            <div className="space-y-1.5">
-                              <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                            <div className="space-y-2">
+                              <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                 Failing line (current input)
                               </dt>
                               <dd>
-                                <pre className="overflow-x-auto rounded-lg border border-zinc-800/90 bg-black/40 px-3 py-2 text-[12px] leading-relaxed text-zinc-200 font-mono whitespace-pre-wrap break-all">
+                                <pre className="overflow-x-auto rounded-lg border border-zinc-800/90 bg-black/40 px-4 py-3 text-sm sm:text-[15px] leading-relaxed text-zinc-100 font-mono whitespace-pre-wrap break-all">
                                   {failingLineContent}
                                 </pre>
                               </dd>
@@ -840,30 +847,30 @@ export default function Home() {
                           )}
                         {validation.line != null &&
                           failingLineContent === null && (
-                            <div className="space-y-1.5">
-                              <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                            <div className="space-y-2">
+                              <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                 Failing line
                               </dt>
-                              <dd className="text-xs text-zinc-600">
+                              <dd className="text-sm text-zinc-500">
                                 Line {validation.line} is outside the current
                                 input.
                               </dd>
                             </div>
                           )}
-                        <div className="space-y-1.5">
-                          <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                        <div className="space-y-2">
+                          <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                             Message
                           </dt>
-                          <dd className="text-[13px] leading-relaxed text-zinc-200 whitespace-pre-wrap">
+                          <dd className="text-[15px] sm:text-base leading-relaxed text-zinc-100 whitespace-pre-wrap">
                             {validation.message}
                           </dd>
                         </div>
                         {validation.technicalExplanation?.trim() && (
-                          <div className="space-y-1.5">
-                            <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          <div className="space-y-2">
+                            <dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                               Technical
                             </dt>
-                            <dd className="text-[12px] leading-relaxed text-zinc-400 whitespace-pre-wrap font-mono">
+                            <dd className="text-sm sm:text-[15px] leading-relaxed text-zinc-300 whitespace-pre-wrap font-mono">
                               {validation.technicalExplanation}
                             </dd>
                           </div>
@@ -878,22 +885,22 @@ export default function Home() {
                     {validation.rawTraceback &&
                       validation.rawTraceback.trim() !== "" && (
                         <div>
-                          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+                          <h3 className="mb-4 text-xs font-semibold uppercase tracking-widest text-zinc-400">
                             Raw traceback
                           </h3>
-                          <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/60 p-4 text-[12px] leading-relaxed text-zinc-300 font-mono whitespace-pre-wrap">
+                          <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/60 p-5 sm:p-6 text-sm sm:text-[15px] leading-relaxed text-zinc-200 font-mono whitespace-pre-wrap">
                             {validation.rawTraceback}
                           </pre>
                         </div>
                       )}
                     <div>
-                      <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+                      <h3 className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-400">
                         Diagnostics
                       </h3>
-                      <p className="mb-3 text-xs text-zinc-600 leading-relaxed">
+                      <p className="mb-4 text-sm text-zinc-500 leading-relaxed">
                         Structured snapshot for tooling and deeper inspection.
                       </p>
-                      <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/50 p-4 text-[12px] leading-relaxed text-zinc-400 font-mono whitespace-pre-wrap">
+                      <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/50 p-5 sm:p-6 text-sm sm:text-[15px] leading-relaxed text-zinc-300 font-mono whitespace-pre-wrap">
                         {buildDiagnosticsJson(validation)}
                       </pre>
                     </div>
@@ -902,23 +909,23 @@ export default function Home() {
 
                 {shouldShowFixAdviceSection(validation) && (
                   <div className="rounded-xl border border-zinc-700/80 bg-zinc-900/50 overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-5 py-3 bg-black/30">
-                      <h3 className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400">
+                    <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-6 py-4 bg-black/30">
+                      <h3 className="text-xs font-semibold uppercase tracking-widest text-zinc-300">
                         Fix advice
                       </h3>
                       <FixConfidenceBadge level={validation.fixConfidence} />
                     </div>
-                    <div className="px-5 py-4">
-                      <p className="text-[13px] text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                    <div className="px-6 py-6">
+                      <p className="text-[15px] sm:text-base text-zinc-100 leading-relaxed whitespace-pre-wrap">
                         {validation.fixAdvice}
                       </p>
                       {viewMode === "technical" &&
                         validation.suggestedFix?.trim() && (
-                          <div className="mt-4 pt-4 border-t border-zinc-800/80">
-                            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
+                          <div className="mt-6 pt-6 border-t border-zinc-800/80">
+                            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
                               Legacy suggested fix (full)
                             </p>
-                            <pre className="overflow-x-auto rounded-lg border border-zinc-800/90 bg-black/40 p-3 text-[11px] leading-relaxed text-zinc-500 font-mono whitespace-pre-wrap">
+                            <pre className="overflow-x-auto rounded-lg border border-zinc-800/90 bg-black/40 p-4 text-sm sm:text-[15px] leading-relaxed text-zinc-400 font-mono whitespace-pre-wrap">
                               {validation.suggestedFix}
                             </pre>
                           </div>
@@ -929,28 +936,28 @@ export default function Home() {
 
                 {shouldShowFixedCodeSection(validation) && (
                   <div className="rounded-xl border border-zinc-700/80 bg-zinc-900/50 overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-5 py-3 bg-black/30">
-                      <h3 className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400">
+                    <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-6 py-4 bg-black/30">
+                      <h3 className="text-xs font-semibold uppercase tracking-widest text-zinc-300">
                         Fixed code
                       </h3>
                       <FixConfidenceBadge level={validation.fixConfidence} />
                       {validation.isFixed === true ? (
-                        <span className="inline-flex items-center rounded-md border border-emerald-700/80 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                        <span className="inline-flex items-center rounded-md border border-emerald-700/80 bg-emerald-950/50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
                           Fix validated
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded-md border border-amber-800/80 bg-amber-950/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+                        <span className="inline-flex items-center rounded-md border border-amber-800/80 bg-amber-950/40 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-200">
                           Fix needs review
                         </span>
                       )}
                     </div>
-                    <div className="px-5 py-4 space-y-4">
+                    <div className="px-6 py-6 space-y-4">
                       {getFixDisplayCode(validation) && (
                         <div>
-                          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                             Code
                           </p>
-                          <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-black/70 p-4 text-[12px] leading-relaxed text-emerald-100/90 font-mono whitespace-pre-wrap">
+                          <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-black/70 p-5 sm:p-6 text-sm sm:text-[15px] leading-relaxed text-emerald-100/95 font-mono whitespace-pre-wrap">
                             {getFixDisplayCode(validation)}
                           </pre>
                         </div>
@@ -961,16 +968,16 @@ export default function Home() {
 
                 {shouldShowLegacySuggestedFixSection(validation) && (
                   <div className="rounded-xl border border-zinc-700/80 bg-zinc-900/50 overflow-hidden">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-5 py-3 bg-black/30">
-                      <h3 className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400">
+                    <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-6 py-4 bg-black/30">
+                      <h3 className="text-xs font-semibold uppercase tracking-widest text-zinc-300">
                         Suggested fix
                       </h3>
                       <FixConfidenceBadge level={validation.fixConfidence} />
                     </div>
-                    <div className="px-5 py-4 space-y-4">
+                    <div className="px-6 py-6 space-y-5">
                       {viewMode === "simple" &&
                         validation.suggestedFix?.trim() && (
-                          <p className="text-[12px] text-zinc-500 leading-relaxed">
+                          <p className="text-[15px] sm:text-base text-zinc-400 leading-relaxed">
                             {validation.suggestedFix
                               .replace(/```[\s\S]*?```/g, "")
                               .trim() || "Suggested correction in the block below."}
@@ -979,20 +986,20 @@ export default function Home() {
                       {viewMode === "technical" &&
                         validation.suggestedFix?.trim() && (
                           <div>
-                            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
+                            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
                               Full suggestion
                             </p>
-                            <pre className="overflow-x-auto rounded-lg border border-zinc-800/90 bg-black/40 p-3 text-[11px] leading-relaxed text-zinc-500 font-mono whitespace-pre-wrap">
+                            <pre className="overflow-x-auto rounded-lg border border-zinc-800/90 bg-black/40 p-4 text-sm sm:text-[15px] leading-relaxed text-zinc-400 font-mono whitespace-pre-wrap">
                               {validation.suggestedFix}
                             </pre>
                           </div>
                         )}
                       {getFixDisplayCode(validation) && (
                         <div>
-                          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                             Code
                           </p>
-                          <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-black/70 p-4 text-[12px] leading-relaxed text-emerald-100/90 font-mono whitespace-pre-wrap">
+                          <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-black/70 p-5 sm:p-6 text-sm sm:text-[15px] leading-relaxed text-emerald-100/95 font-mono whitespace-pre-wrap">
                             {getFixDisplayCode(validation)}
                           </pre>
                         </div>
@@ -1003,13 +1010,13 @@ export default function Home() {
               </div>
             )}
 
-            <div className="pt-4 border-t border-zinc-800/90 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <div className="flex flex-wrap gap-2">
+            <div className="pt-8 mt-2 border-t border-zinc-800/90 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
                   onClick={handleCopyFixedCode}
                   disabled={!hasFixActions}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900/80 px-4 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-lg border border-zinc-700 bg-zinc-900/80 px-5 py-2.5 text-[15px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {copiedFix ? "Copied!" : "Copy Fixed Code"}
                 </button>
@@ -1017,7 +1024,7 @@ export default function Home() {
                   type="button"
                   onClick={handleReplaceInputWithFix}
                   disabled={!hasFixActions}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900/80 px-4 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-lg border border-zinc-700 bg-zinc-900/80 px-5 py-2.5 text-[15px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Replace Input With Fix
                 </button>
@@ -1026,7 +1033,7 @@ export default function Home() {
                 type="button"
                 onClick={handleCopyResult}
                 disabled={!copyContent.trim()}
-                className="rounded-lg border border-zinc-600 bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 sm:ml-auto"
+                className="rounded-lg border border-zinc-600 bg-zinc-900 px-5 py-2.5 text-[15px] font-medium text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 sm:ml-auto"
               >
                 {copied ? "Copied!" : "Copy Result"}
               </button>
