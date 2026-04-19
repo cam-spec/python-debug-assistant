@@ -458,6 +458,37 @@ function extractDefParams(header: string): string[] {
   return names;
 }
 
+/** Function name from a def / async def header line (lightweight; not a full parser). */
+function extractDefFunctionName(trimmedLine: string): string | null {
+  const asyncM = trimmedLine.match(/^async\s+def\s+(\w+)\b/);
+  if (asyncM?.[1]) return asyncM[1];
+  const defM = trimmedLine.match(/^def\s+(\w+)\b/);
+  return defM?.[1] ?? null;
+}
+
+/** Top-level `name = ...` / `a, b = ...` targets on one logical line (after trim). */
+function extractSimpleAssignmentTargets(trimmedLine: string): string[] {
+  const m = trimmedLine.match(
+    /^\s*((?:[a-zA-Z_]\w*\s*,\s*)*[a-zA-Z_]\w*)\s*=(?!=)/
+  );
+  if (!m?.[1]) return [];
+  const lhs = m[1].trim();
+  if (
+    /^(?:return|import|from|def|class|for|if|elif|else|while|with|try|except|raise|assert|del|global|nonlocal)\b/.test(
+      lhs
+    )
+  ) {
+    return [];
+  }
+  const targets: string[] = [];
+  for (const part of lhs.split(",")) {
+    const seg = part.trim();
+    const id = seg.match(/^([a-zA-Z_]\w*)/);
+    if (id?.[1]) targets.push(id[1]);
+  }
+  return targets;
+}
+
 function collectDefinitionsBeforeLine(
   lines: string[],
   endExclusive: number
@@ -471,9 +502,9 @@ function collectDefinitionsBeforeLine(
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
 
-    const defM = line.match(/^\s*(?:async\s+)?def\s+(\w+)\s*\(/);
-    if (defM) {
-      defined.add(defM[1]);
+    const defName = extractDefFunctionName(line);
+    if (defName) {
+      defined.add(defName);
       const fullHeader = stripTrailingComment(raw).trimEnd();
       for (const p of extractDefParams(
         fullHeader + (fullHeader.endsWith(":") ? "" : ":")
@@ -499,8 +530,9 @@ function collectDefinitionsBeforeLine(
       }
     }
 
-    const assignM = line.match(/^\s*([a-zA-Z_]\w*)\s*=/);
-    if (assignM) defined.add(assignM[1]);
+    for (const t of extractSimpleAssignmentTargets(line)) {
+      defined.add(t);
+    }
 
     const forM = line.match(/^\s*for\s+([a-zA-Z_]\w*)\s+in\b/);
     if (forM) defined.add(forM[1]);
@@ -543,7 +575,11 @@ function findLikelyNameError(code: string): { line: number; name: string } | nul
     const printM = line.match(/print\s*\(\s*([a-zA-Z_]\w*)\s*\)/);
     if (printM) {
       const name = printM[1];
-      if (!definedBefore.has(name) && !PYTHON_KEYWORDS.has(name)) {
+      if (
+        !definedBefore.has(name) &&
+        !PYTHON_KEYWORDS.has(name) &&
+        !COMMON_BUILTINS.has(name)
+      ) {
         return { line: i + 1, name };
       }
     }
