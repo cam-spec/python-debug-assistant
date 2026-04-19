@@ -74,6 +74,66 @@ const INPUT_TABS: { id: InputMode; label: string; disabled: boolean }[] = [
   { id: "error", label: "Error message", disabled: true },
 ];
 
+/** Client-side ceiling; server may finish sooner. */
+const FETCH_TIMEOUT_MS = 45_000;
+
+type FetchErrorKind =
+  | "rate_limit"
+  | "timeout"
+  | "server"
+  | "network"
+  | "generic";
+
+const FETCH_ERROR_COPY: Record<
+  FetchErrorKind,
+  { title: string; border: string; bg: string; titleColor: string; textColor: string }
+> = {
+  rate_limit: {
+    title: "Rate limited",
+    border: "border-amber-800/60",
+    bg: "bg-amber-950/25",
+    titleColor: "text-amber-200/95",
+    textColor: "text-amber-100/85",
+  },
+  timeout: {
+    title: "Request timed out",
+    border: "border-sky-900/50",
+    bg: "bg-sky-950/20",
+    titleColor: "text-sky-200/95",
+    textColor: "text-sky-100/85",
+  },
+  server: {
+    title: "Server error",
+    border: "border-red-900/45",
+    bg: "bg-red-950/20",
+    titleColor: "text-red-200/95",
+    textColor: "text-red-100/85",
+  },
+  network: {
+    title: "Connection problem",
+    border: "border-zinc-700",
+    bg: "bg-zinc-900/40",
+    titleColor: "text-zinc-200",
+    textColor: "text-zinc-300",
+  },
+  generic: {
+    title: "Request failed",
+    border: "border-red-900/45",
+    bg: "bg-red-950/20",
+    titleColor: "text-red-200/95",
+    textColor: "text-red-100/85",
+  },
+};
+
+const DEFAULT_RATE_LIMIT_MESSAGE =
+  "You're sending requests too quickly. Please wait a minute, then try again.";
+const DEFAULT_TIMEOUT_MESSAGE =
+  "Validation took longer than expected and was cancelled. Check your network and try again.";
+const DEFAULT_SERVER_MESSAGE =
+  "The server could not complete validation. Please try again in a moment.";
+const DEFAULT_NETWORK_MESSAGE =
+  "Could not reach the server. Check your connection and try again.";
+
 function normalizeConfidence(
   v: unknown
 ): FixConfidenceLevel | null {
@@ -242,6 +302,31 @@ function parseDebugPayload(data: ApiDebugResponse): ValidationPayload {
   };
 }
 
+function FetchErrorPanel({
+  kind,
+  message,
+}: {
+  kind: FetchErrorKind;
+  message: string;
+}) {
+  const s = FETCH_ERROR_COPY[kind];
+  return (
+    <div
+      className={`rounded-xl border px-5 py-4 ${s.border} ${s.bg}`}
+      role="alert"
+    >
+      <p
+        className={`text-[11px] font-semibold uppercase tracking-wider mb-2 ${s.titleColor}`}
+      >
+        {s.title}
+      </p>
+      <p className={`text-[13px] leading-relaxed whitespace-pre-wrap ${s.textColor}`}>
+        {message}
+      </p>
+    </div>
+  );
+}
+
 function FixConfidenceBadge({
   level,
 }: {
@@ -274,6 +359,9 @@ export default function Home() {
   const [copiedFix, setCopiedFix] = useState(false);
   const [validation, setValidation] = useState<ValidationPayload | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [fetchErrorKind, setFetchErrorKind] = useState<FetchErrorKind | null>(
+    null
+  );
   const [viewMode, setViewMode] = useState<ViewMode>("simple");
   const [inputMode, setInputMode] = useState<InputMode>("code");
 
@@ -296,6 +384,13 @@ export default function Home() {
     setLoading(true);
     setValidation(null);
     setFetchError(null);
+    setFetchErrorKind(null);
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      FETCH_TIMEOUT_MS
+    );
 
     try {
       const res = await fetch("/api/debug", {
@@ -304,27 +399,46 @@ export default function Home() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ error: input }),
+        signal: controller.signal,
       });
 
-      const data = (await res.json()) as ApiDebugResponse & {
-        error?: string;
-      };
+      let data: (ApiDebugResponse & { error?: string }) | null = null;
+      try {
+        data = (await res.json()) as ApiDebugResponse & { error?: string };
+      } catch {
+        data = null;
+      }
+
+      const errText =
+        data && typeof data.error === "string" && data.error.trim()
+          ? data.error.trim()
+          : null;
+
+      if (res.status === 429) {
+        setFetchErrorKind("rate_limit");
+        setFetchError(errText ?? DEFAULT_RATE_LIMIT_MESSAGE);
+        return;
+      }
 
       if (!res.ok) {
+        if (res.status >= 500) {
+          setFetchErrorKind("server");
+          setFetchError(errText ?? DEFAULT_SERVER_MESSAGE);
+          return;
+        }
+        setFetchErrorKind("generic");
         setFetchError(
-          typeof data.error === "string"
-            ? data.error
-            : "Something went wrong."
+          errText ?? "The request could not be completed. Please try again."
         );
         return;
       }
 
-      if (typeof data.isValid === "boolean") {
+      if (data && typeof data.isValid === "boolean") {
         setValidation(parseDebugPayload(data));
         return;
       }
 
-      if (typeof data.result === "string" && data.result) {
+      if (data && typeof data.result === "string" && data.result) {
         setValidation({
           isValid: true,
           message: data.result,
@@ -337,14 +451,23 @@ export default function Home() {
         return;
       }
 
+      setFetchErrorKind("generic");
       setFetchError(
-        typeof data.error === "string"
-          ? data.error
-          : "Unexpected response from the server."
+        errText ?? "Unexpected response from the server. Please try again."
       );
-    } catch {
-      setFetchError("Failed to connect to the server.");
+    } catch (e: unknown) {
+      const aborted =
+        (e instanceof DOMException && e.name === "AbortError") ||
+        (e instanceof Error && e.name === "AbortError");
+      if (aborted) {
+        setFetchErrorKind("timeout");
+        setFetchError(DEFAULT_TIMEOUT_MESSAGE);
+        return;
+      }
+      setFetchErrorKind("network");
+      setFetchError(DEFAULT_NETWORK_MESSAGE);
     } finally {
+      window.clearTimeout(timeoutId);
       setLoading(false);
     }
   };
@@ -470,7 +593,7 @@ export default function Home() {
             disabled={loading}
             className="mt-4 w-full sm:w-auto px-8 py-3 rounded-lg bg-white text-black text-sm font-semibold hover:bg-zinc-200 transition disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Validating…" : "Run validation"}
+            {loading ? "Running validation..." : "Run validation"}
           </button>
         </section>
 
@@ -567,15 +690,22 @@ export default function Home() {
             )}
 
             {loading && (
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-5 py-8 text-sm text-zinc-500 font-mono">
-                Running Python…
+              <div
+                className="rounded-xl border border-zinc-700/80 bg-zinc-900/45 px-6 py-8"
+                role="status"
+                aria-live="polite"
+              >
+                <p className="text-sm font-medium text-zinc-100 mb-2">
+                  Running Python validation...
+                </p>
+                <p className="text-[13px] text-zinc-500 leading-relaxed">
+                  Checking code, parsing errors, and preparing result...
+                </p>
               </div>
             )}
 
-            {fetchError && (
-              <div className="rounded-xl border border-red-900/50 bg-red-950/20 px-5 py-4 text-sm text-red-200/95 whitespace-pre-wrap leading-relaxed">
-                {fetchError}
-              </div>
+            {fetchError && fetchErrorKind && (
+              <FetchErrorPanel kind={fetchErrorKind} message={fetchError} />
             )}
 
             {validation && validation.isValid && (

@@ -7,6 +7,43 @@ import { randomUUID } from "crypto";
 
 const TIMEOUT_MS = 8000;
 
+/** In-memory sliding window: at most 10 requests per IP per rolling minute. */
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_PER_WINDOW = 10;
+const RATE_LIMIT_ERROR =
+  "Too many requests in a short time. Please wait a moment, then try again.";
+
+const rateLimitHitsByIp = new Map<string, number[]>();
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get("x-real-ip");
+  if (realIp?.trim()) return realIp.trim();
+  return "unknown";
+}
+
+/**
+ * Records this request and returns true if the client is over the limit.
+ * Uses a rolling window of the last 60 seconds per IP.
+ */
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+  let hits = rateLimitHitsByIp.get(ip) ?? [];
+  hits = hits.filter((t) => t > cutoff);
+  if (hits.length >= RATE_MAX_PER_WINDOW) {
+    rateLimitHitsByIp.set(ip, hits);
+    return true;
+  }
+  hits.push(now);
+  rateLimitHitsByIp.set(ip, hits);
+  return false;
+}
+
 /** Included on every successful validation JSON response for the frontend. */
 const VALIDATION_META = {
   validator: "python" as const,
@@ -164,7 +201,7 @@ function runPythonFile(scriptPath: string, timeoutMs: number): Promise<RunOutcom
         stderr,
         timedOut: false,
         spawnError: err.code === "ENOENT"
-          ? "Could not find `python` on PATH. Install Python and ensure it is available as `python`."
+          ? "Python was not found on this server's PATH. Install Python and ensure the `python` command is available, then try again."
           : err.message,
       });
     });
@@ -194,10 +231,11 @@ function parsedErrorFromEnvironment(spawnError: string): ParsedError {
 }
 
 function parsedErrorFromTimeout(stderr: string, timeoutMs: number): ParsedError {
+  const sec = timeoutMs / 1000;
   return {
     errorType: "TimeoutError",
     line: null,
-    message: `Execution exceeded ${timeoutMs} ms and was stopped.`,
+    message: `Execution reached the ${sec}-second limit and was stopped.`,
     rawTraceback: stderr.trim(),
   };
 }
@@ -311,11 +349,11 @@ function extractNameErrorName(parsed: ParsedError): string | null {
 
 function buildLegacySuggestedFix(f: StructuredFix): string | null {
   if (f.fixedCode?.trim() && f.fixAdvice?.trim()) {
-    return `${f.fixAdvice}\n\n(Corrected source is in fixedCode.)`;
+    return `${f.fixAdvice}\n\nWhen present, the corrected source is provided separately in the fixedCode field—please review it before use.`;
   }
   if (f.fixAdvice?.trim()) return f.fixAdvice;
   if (f.fixedCode?.trim()) {
-    return "A heuristic-corrected Python source is available in fixedCode.";
+    return "A candidate correction is available in the fixedCode field. It is offered as a starting point only—review it carefully before relying on it.";
   }
   return null;
 }
@@ -323,8 +361,20 @@ function buildLegacySuggestedFix(f: StructuredFix): string | null {
 function suggestStructuredFix(parsed: ParsedError, code: string): StructuredFix {
   const t = parsed.errorType;
 
+  if (t === "TimeoutError") {
+    return {
+      fixedCode: null,
+      fixAdvice:
+        "Look for work that never finishes: infinite loops, waiting for input, or very large computations. Try a smaller input, add a stopping condition, or move heavy work out of this quick check.",
+      fixConfidenceBase: "low",
+      fixWarning:
+        "This response is guidance only—execution was stopped by the time limit, not by a static code pattern we can safely rewrite for you.",
+      fixedCandidate: null,
+    };
+  }
+
   const heuristicWarn =
-    "Heuristic repair may not match your intent; review the diff before running.";
+    "This change was inferred automatically and may not match your intent. Please review the suggested code before you run or share it.";
 
   if (t === "SyntaxError") {
     const fixed = tryFixSyntax(code, parsed.message);
@@ -340,10 +390,10 @@ function suggestStructuredFix(parsed: ParsedError, code: string): StructuredFix 
     return {
       fixedCode: null,
       fixAdvice:
-        "Check matching (), [], {}, and closing quotes on the line Python reports. A missing ) or closing quote at the end of the line is a common cause.",
+        "Compare parentheses (), brackets [], and braces {} on the line Python highlights, and check that strings are closed. A missing delimiter at the end of the line is a frequent cause of this error.",
       fixConfidenceBase: "low",
       fixWarning:
-        "Could not infer a safe corrected source automatically; apply fixAdvice manually.",
+        "We could not suggest a corrected file automatically with confidence. Use the guidance above to edit your source by hand.",
       fixedCandidate: null,
     };
   }
@@ -362,23 +412,25 @@ function suggestStructuredFix(parsed: ParsedError, code: string): StructuredFix 
     return {
       fixedCode: null,
       fixAdvice:
-        "Use consistent indentation (typically 4 spaces) for the body under if/for/def/class. The line after a colon must be indented.",
+        "Python expects the block after a colon (for example under if, for, def, or class) to be indented—usually with four spaces. The next line should be indented relative to the header line.",
       fixConfidenceBase: "low",
       fixWarning:
-        "Could not infer a safe re-indented source automatically; apply fixAdvice manually.",
+        "We could not infer a reliable re-indented version automatically. Apply the steps above manually so structure matches what you intend.",
       fixedCandidate: null,
     };
   }
 
   if (t === "NameError") {
     const name = extractNameErrorName(parsed);
-    const n = name ?? "the name";
+    const fixAdvice = name
+      ? `Before you use ${name}, define it: assign a value, pass it in, or import it from the module where it lives. Match spelling and scope to how Python resolves names at that line.`
+      : "Define or import the identifier before you use it—assign a value, pass it in, or add the correct import. Check spelling and scope at the line shown in the traceback.";
     return {
       fixedCode: null,
-      fixAdvice: `Define ${n} before using it (e.g. assign a value or import it from the correct module).`,
+      fixAdvice,
       fixConfidenceBase: "low",
       fixWarning:
-        "Automated code rewrite is not available for NameError; edit the source using fixAdvice.",
+        "Automatic rewrites are not offered for this error type—the suggestions above describe what to check; you will need to edit the code yourself.",
       fixedCandidate: null,
     };
   }
@@ -387,10 +439,10 @@ function suggestStructuredFix(parsed: ParsedError, code: string): StructuredFix 
     return {
       fixedCode: null,
       fixAdvice:
-        "A TypeError means operands or arguments have incompatible types. Check the traceback line, convert or cast values as needed, and verify function signatures.",
+        "A TypeError usually means a value’s type does not match what the operation or function expects. Follow the traceback to the line mentioned, verify argument types and counts, and adjust conversions or signatures as needed.",
       fixConfidenceBase: "low",
       fixWarning:
-        "Reliable automatic rewrite is not available for TypeError; fixAdvice is guidance only.",
+        "We do not apply automatic edits for this error—the notes above are for your review only.",
       fixedCandidate: null,
     };
   }
@@ -398,9 +450,10 @@ function suggestStructuredFix(parsed: ParsedError, code: string): StructuredFix 
   return {
     fixedCode: null,
     fixAdvice:
-      "Inspect the traceback line and adjust the code Python points to.",
+      "Use the error type and traceback to locate the failing line, then adjust the code so it matches what you intend to run.",
     fixConfidenceBase: "low",
-    fixWarning: "No structured auto-fix is available for this error type.",
+    fixWarning:
+      "No automated fix is available for this category of error. Treat the traceback as the source of truth while you edit.",
     fixedCandidate: null,
   };
 }
@@ -428,9 +481,10 @@ function buildExplanationFields(
 ): AiExplanationFields & StructuredFix {
   if (interpretation.outcome === "valid") {
     return {
-      simpleExplanation: "No syntax/runtime error detected.",
+      simpleExplanation:
+        "Your code completed without reporting a syntax or runtime error in this run.",
       technicalExplanation:
-        "Process exited with code 0 and stderr contained no Python traceback.",
+        "Exit code was successful and stderr contained no Python traceback for this execution.",
       suggestedFix: null,
       fixedCode: null,
       fixAdvice: null,
@@ -441,11 +495,18 @@ function buildExplanationFields(
   }
 
   const { parsed } = interpretation;
-  const simpleExplanation = `${parsed.errorType}${
-    parsed.line != null ? ` (line ${parsed.line})` : ""
-  }: ${parsed.message}`;
+
+  const simpleExplanation =
+    parsed.errorType === "TimeoutError"
+      ? `Your program was still running after ${TIMEOUT_MS / 1000} seconds, so execution was stopped to keep the session responsive. This often indicates an infinite loop, waiting for input, or work that needs to be split into smaller steps.`
+      : `${parsed.errorType}${
+          parsed.line != null ? ` (line ${parsed.line})` : ""
+        }: ${parsed.message}`;
 
   const technicalExplanation = [
+    parsed.errorType === "TimeoutError"
+      ? "note: execution hit the configured time limit; partial output may appear below."
+      : null,
     `exception: ${parsed.errorType}`,
     parsed.line != null ? `last_frame_line: ${parsed.line}` : null,
     `detail: ${parsed.message}`,
@@ -475,7 +536,7 @@ function buildLegacyResultText(
   extraMessage?: string
 ): string {
   if (isValid) {
-    return "No syntax/runtime error detected.";
+    return "No syntax or runtime error was reported for this run.";
   }
   if (extraMessage) {
     return extraMessage;
@@ -503,7 +564,8 @@ function buildSuccessResponse(
     isFixed: true,
     errorType: null,
     line: null,
-    message: "No syntax/runtime error detected.",
+    message:
+      "No syntax or runtime error was reported for this run.",
     rawTraceback: "",
     fixedCode: submittedCode,
     fixAdvice: null,
@@ -534,6 +596,13 @@ function buildErrorResponse(
     isFixed
   );
 
+  let fixWarningOut = fields.fixWarning?.trim() ? fields.fixWarning.trim() : null;
+  if (hasFc && !isFixed) {
+    const verifyNote =
+      "A second validation run did not accept this suggestion as written. Treat it as a draft and adjust before you rely on it.";
+    fixWarningOut = fixWarningOut ? `${fixWarningOut} ${verifyNote}` : verifyNote;
+  }
+
   return {
     ...VALIDATION_META,
     isValid: false,
@@ -545,7 +614,7 @@ function buildErrorResponse(
     fixedCode: hasFc ? fields.fixedCode : null,
     fixAdvice: fields.fixAdvice?.trim() ? fields.fixAdvice : null,
     fixConfidence,
-    fixWarning: fields.fixWarning?.trim() ? fields.fixWarning : null,
+    fixWarning: fixWarningOut,
     simpleExplanation: fields.simpleExplanation,
     technicalExplanation: fields.technicalExplanation,
     suggestedFix: fields.suggestedFix,
@@ -587,6 +656,11 @@ async function verifyFixedCandidate(
 }
 
 export async function POST(req: Request) {
+  const clientIp = getClientIp(req);
+  if (isRateLimited(clientIp)) {
+    return NextResponse.json({ error: RATE_LIMIT_ERROR }, { status: 429 });
+  }
+
   let tempPath: string | null = null;
 
   try {
@@ -595,7 +669,7 @@ export async function POST(req: Request) {
 
     if (code === null || !String(code).trim()) {
       return NextResponse.json(
-        { error: "No Python code provided." },
+        { error: "Please include Python code in your request (for example in a code or error field)." },
         { status: 400 }
       );
     }
@@ -626,7 +700,10 @@ export async function POST(req: Request) {
     );
   } catch {
     return NextResponse.json(
-      { error: "Something went wrong while processing the request." },
+      {
+        error:
+          "We could not complete validation right now. Please try again in a moment.",
+      },
       { status: 500 }
     );
   } finally {
