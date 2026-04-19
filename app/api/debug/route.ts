@@ -103,57 +103,20 @@ const PYTHON_KEYWORDS = new Set([
   "yield",
 ]);
 
-const COMMON_BUILTINS = new Set([
-  "abs",
-  "all",
-  "any",
-  "bin",
-  "bool",
-  "bytes",
-  "callable",
-  "chr",
-  "dict",
-  "dir",
-  "enumerate",
-  "filter",
-  "float",
-  "format",
-  "getattr",
-  "hasattr",
-  "hash",
-  "hex",
-  "id",
+const BUILT_INS = [
+  "print",
+  "len",
+  "range",
   "input",
   "int",
-  "isinstance",
-  "issubclass",
-  "iter",
-  "len",
-  "list",
-  "map",
-  "max",
-  "min",
-  "next",
-  "object",
-  "oct",
-  "open",
-  "ord",
-  "pow",
-  "print",
-  "range",
-  "repr",
-  "reversed",
-  "round",
-  "set",
-  "slice",
-  "sorted",
   "str",
-  "sum",
-  "super",
+  "float",
+  "list",
+  "dict",
+  "set",
   "tuple",
-  "type",
-  "zip",
-]);
+];
+const BUILT_IN_SET = new Set(BUILT_INS);
 
 const OPEN_TO_CLOSE: Record<string, string> = {
   "(": ")",
@@ -440,34 +403,8 @@ function tryFixIndentOneLevel(code: string, errorLine1: number): string | null {
   return lines.join("\n");
 }
 
-function extractDefParams(header: string): string[] {
-  const m = header.match(
-    /^\s*(?:async\s+)?def\s+\w+\s*\(([^)]*)\)\s*(?:->[^:]+)?:\s*$/
-  );
-  if (!m) return [];
-  const inner = m[1].trim();
-  if (!inner) return [];
-  const parts = inner.split(",");
-  const names: string[] = [];
-  for (const p of parts) {
-    const seg = p.trim();
-    if (!seg) continue;
-    const word = seg.match(/^(\*{0,2})(\w+)/);
-    if (word?.[2]) names.push(word[2]);
-  }
-  return names;
-}
-
-/** Function name from a def / async def header line (lightweight; not a full parser). */
-function extractDefFunctionName(trimmedLine: string): string | null {
-  const asyncM = trimmedLine.match(/^async\s+def\s+(\w+)\b/);
-  if (asyncM?.[1]) return asyncM[1];
-  const defM = trimmedLine.match(/^def\s+(\w+)\b/);
-  return defM?.[1] ?? null;
-}
-
-/** Top-level `name = ...` / `a, b = ...` targets on one logical line (after trim). */
-function extractSimpleAssignmentTargets(trimmedLine: string): string[] {
+/** `name = ...` / `a, b = ...` LHS names (after trim); skips obvious non-assignments. */
+function extractAssignmentVariableNames(trimmedLine: string): string[] {
   const m = trimmedLine.match(
     /^\s*((?:[a-zA-Z_]\w*\s*,\s*)*[a-zA-Z_]\w*)\s*=(?!=)/
   );
@@ -480,65 +417,58 @@ function extractSimpleAssignmentTargets(trimmedLine: string): string[] {
   ) {
     return [];
   }
-  const targets: string[] = [];
+  const names: string[] = [];
   for (const part of lhs.split(",")) {
     const seg = part.trim();
     const id = seg.match(/^([a-zA-Z_]\w*)/);
-    if (id?.[1]) targets.push(id[1]);
+    if (id?.[1]) names.push(id[1]);
   }
-  return targets;
+  return names;
 }
 
-function collectDefinitionsBeforeLine(
+/**
+ * Names from prior lines: `def name` / `async def name`, and simple `target = value` assignments.
+ */
+function collectNameScopeBeforeLine(
   lines: string[],
   endExclusive: number
-): Set<string> {
-  const defined = new Set<string>();
-  for (const name of COMMON_BUILTINS) defined.add(name);
-  for (const name of PYTHON_KEYWORDS) defined.add(name);
+): { definedFunctions: Set<string>; definedVariables: Set<string> } {
+  const definedFunctions = new Set<string>();
+  const definedVariables = new Set<string>();
 
   for (let i = 0; i < endExclusive; i++) {
-    const raw = lines[i];
-    const line = raw.trim();
+    const line = lines[i].trim();
     if (!line || line.startsWith("#")) continue;
 
-    const defName = extractDefFunctionName(line);
-    if (defName) {
-      defined.add(defName);
-      const fullHeader = stripTrailingComment(raw).trimEnd();
-      for (const p of extractDefParams(
-        fullHeader + (fullHeader.endsWith(":") ? "" : ":")
-      )) {
-        defined.add(p);
-      }
+    const asyncDef = line.match(/^async\s+def\s+(\w+)\b/);
+    if (asyncDef?.[1]) {
+      definedFunctions.add(asyncDef[1]);
+      continue;
+    }
+    const defLine = line.match(/^def\s+(\w+)\b/);
+    if (defLine?.[1]) {
+      definedFunctions.add(defLine[1]);
+      continue;
     }
 
-    const importM = line.match(/^\s*import\s+([\w.]+)/);
-    if (importM) {
-      const base = importM[1].split(".")[0];
-      if (base) defined.add(base);
+    for (const v of extractAssignmentVariableNames(line)) {
+      definedVariables.add(v);
     }
-    const fromM = line.match(
-      /^\s*from\s+[\w.]+\s+import\s+(.+?)(?:\s+#.*)?$/
-    );
-    if (fromM) {
-      const chunk = fromM[1];
-      for (const part of chunk.split(",")) {
-        const seg = part.trim();
-        const im = seg.match(/^(?:\(\s*)?(\w+)/);
-        if (im?.[1]) defined.add(im[1]);
-      }
-    }
-
-    for (const t of extractSimpleAssignmentTargets(line)) {
-      defined.add(t);
-    }
-
-    const forM = line.match(/^\s*for\s+([a-zA-Z_]\w*)\s+in\b/);
-    if (forM) defined.add(forM[1]);
   }
 
-  return defined;
+  return { definedFunctions, definedVariables };
+}
+
+function isNameOkForNameError(
+  name: string,
+  definedFunctions: Set<string>,
+  definedVariables: Set<string>
+): boolean {
+  if (PYTHON_KEYWORDS.has(name)) return true;
+  if (BUILT_IN_SET.has(name)) return true;
+  if (definedFunctions.has(name)) return true;
+  if (definedVariables.has(name)) return true;
+  return false;
 }
 
 /** `len()` with no arguments, or `len(a, b)`-style multiple arguments (heuristic). */
@@ -568,18 +498,16 @@ function findLenTypeError(code: string): { line: number; message: string } | nul
 function findLikelyNameError(code: string): { line: number; name: string } | null {
   const lines = code.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    const line = stripTrailingComment(raw);
-    const definedBefore = collectDefinitionsBeforeLine(lines, i);
+    const line = stripTrailingComment(lines[i]);
+    const { definedFunctions, definedVariables } = collectNameScopeBeforeLine(
+      lines,
+      i
+    );
 
     const printM = line.match(/print\s*\(\s*([a-zA-Z_]\w*)\s*\)/);
     if (printM) {
       const name = printM[1];
-      if (
-        !definedBefore.has(name) &&
-        !PYTHON_KEYWORDS.has(name) &&
-        !COMMON_BUILTINS.has(name)
-      ) {
+      if (!isNameOkForNameError(name, definedFunctions, definedVariables)) {
         return { line: i + 1, name };
       }
     }
@@ -587,9 +515,7 @@ function findLikelyNameError(code: string): { line: number; name: string } | nul
     const callIter = line.matchAll(/\b([a-zA-Z_]\w*)\s*\(/g);
     for (const m of callIter) {
       const name = m[1];
-      if (PYTHON_KEYWORDS.has(name)) continue;
-      if (COMMON_BUILTINS.has(name)) continue;
-      if (definedBefore.has(name)) continue;
+      if (isNameOkForNameError(name, definedFunctions, definedVariables)) continue;
       return { line: i + 1, name };
     }
   }
