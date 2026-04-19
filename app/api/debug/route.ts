@@ -15,6 +15,10 @@ const SUCCESS_MESSAGE =
 
 /** Substring checks (no execution; blocks risky patterns in pasted code). */
 const RESTRICTED_PATTERNS: readonly string[] = [
+  "eval(",
+  "exec(",
+  "__import__(",
+  "open(",
   "import os",
   "from os",
   "import sys",
@@ -23,10 +27,6 @@ const RESTRICTED_PATTERNS: readonly string[] = [
   "from subprocess",
   "import shutil",
   "from shutil",
-  "open(",
-  "exec(",
-  "eval(",
-  "__import__",
   "socket",
   "pathlib",
   "threading",
@@ -567,14 +567,21 @@ function analyzeCode(code: string): AnalysisIssue | null {
 
   const nameErr = findLikelyNameError(code);
   if (nameErr) {
+    const n = nameErr.name;
     return {
       errorType: "NameError",
       line: nameErr.line,
-      message: `Name '${nameErr.name}' may be used before assignment.`,
+      message: `'${n}' is used but never defined.`,
       explanation:
-        `The name \`${nameErr.name}\` is used here, but no earlier assignment, import, or definition was detected for it in this snippet.`,
-      suggestedFix:
-        `Define or import \`${nameErr.name}\` before this line, or check the spelling if you meant another name.`,
+        `The name \`${n}\` appears in this snippet, but no matching assignment or \`def\` was found above it (static check only).`,
+      suggestedFix: [
+        "Suggestion:",
+        `Define '${n}' before using it.`,
+        "",
+        "Example:",
+        `${n} = "Cam"`,
+        `print(${n})`,
+      ].join("\n"),
       fixedCode: null,
     };
   }
